@@ -6,7 +6,7 @@ set -uo pipefail
 
 DOCKER="${DOCKER:-docker}"
 IMAGE=anfra-smoke-test
-BASE=ghcr.io/holistics/anfra-hosting:0.25.0
+BASE=ghcr.io/holistics/anfra-hosting:0.25.1
 HOST=anfra.test
 failures=0
 

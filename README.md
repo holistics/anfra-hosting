@@ -53,8 +53,8 @@ See [Authentication](https://anfra.ai/docs/self-host/authentication) for each si
 3. Publish it, with a GitHub token that has `write:packages`:
 
    ```bash
-   docker build -t ghcr.io/holistics/anfra-hosting:0.25.0 image
-   docker push ghcr.io/holistics/anfra-hosting:0.25.0
+   docker build -t ghcr.io/holistics/anfra-hosting:0.25.1 image
+   docker push ghcr.io/holistics/anfra-hosting:0.25.1
    ```
 
 The tag is the anfra version the image is built on.

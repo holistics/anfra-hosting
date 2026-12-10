@@ -1,12 +1,12 @@
 # ghcr.io/holistics/anfra-hosting: anfra with a login page (tinyauth) and a web server (Caddy)
 # in one container. A project adds its files with a 2-line Dockerfile:
 #
-#   FROM ghcr.io/holistics/anfra-hosting:0.25.0
+#   FROM ghcr.io/holistics/anfra-hosting:0.25.1
 #   COPY --chown=anfra:anfra . /repo
 FROM docker.io/library/caddy:2.11.9 AS caddy
 FROM ghcr.io/tinyauthapp/tinyauth:v5.2.0 AS tinyauth
 
-FROM ghcr.io/holistics/anfra:0.25.0
+FROM ghcr.io/holistics/anfra:0.25.1
 LABEL org.opencontainers.image.source=https://github.com/holistics/anfra-hosting
 LABEL org.opencontainers.image.description="anfra with a login page, ready to self-host"
 USER root
