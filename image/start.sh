@@ -137,6 +137,11 @@ anfra_proxy='reverse_proxy 127.0.0.1:7878 {
   printf '}\n'
 } > "$caddyfile"
 
+# What people and agents can do: by default, only query the datasets the project's Data Apps use.
+# anfra reads ANFRA_RESTRICT_TO, and stops on a value it doesn't know. none turns the limit off.
+export ANFRA_RESTRICT_TO="${ANFRA_RESTRICT_TO:-using-data-app-datasets}"
+[ "$ANFRA_RESTRICT_TO" != none ] || unset ANFRA_RESTRICT_TO
+
 cd "$proj"
 ANFRA_HIDE_ERROR_CAUSES=1 ANFRA_SITE_URL="$PUBLIC_URL" \
   anfra serve --addr 127.0.0.1:7878 --no-watch &

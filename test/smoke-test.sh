@@ -19,6 +19,15 @@ req() { curl -s -H "Host: $HOST" -H 'X-Forwarded-Proto: https' "$@"; }
 mcp_init='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"smoke-test","version":"1"}}}'
 mcp_headers=(-H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream')
 
+# Runs a SQL query over the API, on the port given, with any more curl options.
+sql_query() {
+  local port="$1"; shift
+  req "$@" -X POST -H 'Content-Type: application/json' \
+    -d '{"lang":"sql","data_source":"ecommerce_duckdb","query":"select count(*) as n from public.orders"}' \
+    "http://127.0.0.1:$port/api/core.query"
+}
+refused() { grep -q 'data_perms_unenforceable' <<< "$1" || { echo "  got: $1"; return 1; }; }
+
 wait_healthy() {
   for _ in $(seq 1 90); do
     [ "$(req -o /dev/null -w '%{http_code}' "http://127.0.0.1:$1/health")" = 200 ] && return 0
@@ -33,6 +42,14 @@ stops() {
   local logs
   logs=$("$DOCKER" run --rm "$@" "$IMAGE" 2>&1 | grep 'start.sh:' | tail -1)
   if grep -q "$pattern" <<< "$logs"; then pass "$name"; else fail "$name"; echo "  got: $logs"; fi
+}
+
+# The same for a setting that anfra itself checks: anfra's own message says why.
+anfra_stops() {
+  local name="$1" pattern="$2"; shift 2
+  local logs code=0
+  logs=$("$DOCKER" run --rm "$@" "$IMAGE" 2>&1) || code=$?
+  if [ "$code" != 0 ] && grep -q "$pattern" <<< "$logs"; then pass "$name"; else fail "$name"; echo "$logs" | tail -5; fi
 }
 
 # Starts a container: it must keep running, and say this in its logs.
@@ -71,9 +88,11 @@ if wait_healthy 18090; then
     -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' http://127.0.0.1:18090/mcp)
   check "MCP tools/list returns anfra's tools" grep -q '"name":"core.query"' <<< "$tools"
   rows=$(req -u agent:pw-agent -X POST "${mcp_headers[@]}" -H "Mcp-Session-Id: $sid" \
-    -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"core.query","arguments":{"lang":"sql","data_source":"ecommerce_duckdb","query":"select count(*) as n from public.orders"}}}' \
+    -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"core.query","arguments":{"dataset":"ecommerce","query":"explore { measures { n: order_count } }"}}}' \
     http://127.0.0.1:18090/mcp)
-  check "an agent's SQL query returns rows from the sample database" grep -q 'records' <<< "$rows"
+  check "an agent's query returns rows from the sample database" grep -q 'records' <<< "$rows"
+  check "an agent's SQL query is refused" refused "$(sql_query 18090 -u agent:pw-agent)"
+  check "only the Data Apps' datasets are served" grep -q 'Restricted to using ecommerce (the datasets 1 Data App uses)' <<< "$("$DOCKER" logs anfra-smoke-login 2>&1)"
   check "a second user from LOGIN_USERS works" [ "$(req -o /dev/null -w '%{http_code}' -u maria:pw-maria http://127.0.0.1:18090/)" = 200 ]
   check "a wrong password gets 401" [ "$(req -o /dev/null -w '%{http_code}' -u agent:wrong -X POST http://127.0.0.1:18090/mcp)" = 401 ]
   check "the log says it used the example data source" grep -q 'using .anfra/data_sources.yml.example' <<< "$("$DOCKER" logs anfra-smoke-login 2>&1)"
@@ -81,12 +100,13 @@ else
   fail "/health never answered"; "$DOCKER" logs anfra-smoke-login 2>&1 | tail -20
 fi
 
-echo "No users: no login, for your own proxy"
+echo "No users: no login, for your own proxy. ANFRA_RESTRICT_TO=none: no limit on queries"
 "$DOCKER" run -d --name anfra-smoke-open -p 127.0.0.1:18091:8080 \
-  -e PUBLIC_URL="https://$HOST" "$IMAGE" >/dev/null
+  -e PUBLIC_URL="https://$HOST" -e ANFRA_RESTRICT_TO=none "$IMAGE" >/dev/null
 if wait_healthy 18091; then
   check "the app opens without a login" [ "$(req -o /dev/null -w '%{http_code}' http://127.0.0.1:18091/)" = 200 ]
   check "MCP initialize without a password" grep -q '"serverInfo"' <<< "$(req -X POST "${mcp_headers[@]}" -d "$mcp_init" http://127.0.0.1:18091/mcp)"
+  check "a SQL query returns rows" grep -q 'records' <<< "$(sql_query 18091)"
 else
   fail "/health never answered without users"; "$DOCKER" logs anfra-smoke-open 2>&1 | tail -20
 fi
@@ -138,6 +158,7 @@ done
 echo "Nothing set: anfra starts without a login"
 warns "no users" 'no login' -e PUBLIC_URL="https://$HOST"
 warns "no PUBLIC_URL and no users" 'no login'
+warns "ANFRA_RESTRICT_TO=using-datasets" 'Restricted to using datasets' -e ANFRA_RESTRICT_TO=using-datasets
 
 echo "A wrong setting stops anfra, and says what to fix"
 stops "users but no PUBLIC_URL" 'set PUBLIC_URL' -e LOGIN_USERS=a:b
@@ -145,6 +166,7 @@ stops "a PUBLIC_URL without a domain" 'needs a domain name' -e PUBLIC_URL=http:/
 stops "a user without a password" "'maria' has no password" -e PUBLIC_URL="https://$HOST" -e LOGIN_USERS=maria,agent:pw
 stops "GitHub without an allow-list" 'set LOGIN_ALLOWED_EMAILS' -e PUBLIC_URL="https://$HOST" -e LOGIN_GITHUB_CLIENT_ID=a -e LOGIN_GITHUB_CLIENT_SECRET=b
 stops "half a Google app" 'set both LOGIN_GOOGLE_CLIENT_ID' -e PUBLIC_URL="https://$HOST" -e LOGIN_GOOGLE_CLIENT_ID=a
+anfra_stops "an unknown ANFRA_RESTRICT_TO" 'ANFRA_RESTRICT_TO must be' -e ANFRA_RESTRICT_TO=everything
 stops "an empty project repo" 'has no commits yet' -v "$work/empty.git:/srv/empty.git:ro,z" -e PUBLIC_URL="https://$HOST" -e ANFRA_PROJECT_REPO=file:///srv/empty.git
 stops "a repo that can't be read" "can't clone" -e PUBLIC_URL="https://$HOST" -e ANFRA_PROJECT_REPO=holistics/does-not-exist-anfra
 

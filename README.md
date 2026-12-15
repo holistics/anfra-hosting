@@ -26,6 +26,7 @@ The login turns on when you set `LOGIN_USERS`, or Google or GitHub sign-in. With
 | --- | --- |
 | `LOGIN_USERS` | Who can sign in, as `name:password` pairs separated by commas. Leave it out, with no Google or GitHub sign-in, when your own proxy controls access, such as Tailscale or Cloudflare Access. |
 | `ANFRA_DATA_SOURCES` | The contents of your `.anfra/data_sources.yml`. A file mounted at `/etc/secrets/data_sources.yml` wins over it. Without either, anfra uses the project's `.anfra/data_sources.yml.example`. |
+| `ANFRA_RESTRICT_TO` | What people and agents can query. `using-data-app-datasets` (default): only the datasets your Data Apps use. `using-datasets`: any dataset. Both refuse SQL queries, and anything that deletes or overwrites. `none`: no limit, including SQL on your data sources. The Data Apps' datasets are read at startup, so restart the container when a Data App starts using another dataset, also with `ANFRA_PROJECT_REPO`. Needs anfra 0.26.0 or later. |
 | `PUBLIC_URL` | The address people open. Render, Fly.io, Railway and Azure set it for you. |
 | `LOGIN_GOOGLE_CLIENT_ID`, `LOGIN_GOOGLE_CLIENT_SECRET`, `LOGIN_GITHUB_CLIENT_ID`, `LOGIN_GITHUB_CLIENT_SECRET`, `LOGIN_ALLOWED_EMAILS` | Sign-in with Google or GitHub accounts |
 | `LOGIN_TITLE` | The title on the login page. Default: `anfra`. |
@@ -49,7 +50,7 @@ See [Authentication](https://anfra.ai/docs/self-host/authentication) for each si
 ## Change the image
 
 1. Edit `image/`.
-2. Check it: `test/smoke-test.sh`, or `DOCKER=podman test/smoke-test.sh`. It builds the image and checks sign-in, a coding agent over MCP, a query, no login when nothing is set, Google and GitHub sign-in, and the error messages.
+2. Check it: `test/smoke-test.sh`, or `DOCKER=podman test/smoke-test.sh`. It builds the image and checks sign-in, a coding agent over MCP, a query, what `ANFRA_RESTRICT_TO` allows, no login when nothing is set, Google and GitHub sign-in, and the error messages.
 3. Publish it, with a GitHub token that has `write:packages`:
 
    ```bash
