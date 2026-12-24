@@ -46,6 +46,7 @@ See [Authentication](https://anfra.ai/docs/self-host/authentication) for each si
 | `image/` | The image's source: its `Dockerfile`, `start.sh`, and the login page backgrounds |
 | `test/` | `smoke-test.sh`, and the sample project it deploys |
 | `.github/workflows/follow-anfra.yml` | Publishes the image for each new anfra release |
+| `.github/workflows/smoke-test.yml` | Runs `smoke-test.sh` on each pull request |
 
 ## Change the image
 
