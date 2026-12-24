@@ -1,0 +1,21 @@
+# Runs the smoke test on each pull request, so a change is checked before it's merged. It only
+# builds and runs the image: nothing is published or committed.
+name: Smoke test
+
+# Not pull_request_target: a fork's code must run without secrets or a write token.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: smoke-test-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  smoke-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: test/smoke-test.sh
